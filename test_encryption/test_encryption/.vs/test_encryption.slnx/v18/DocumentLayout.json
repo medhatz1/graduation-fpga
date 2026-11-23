@@ -1,0 +1,37 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\Youss\\source\\repos\\test_encryption\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{D4CD8AB8-E0C7-4518-ADE8-1E91C8921253}|test_encryption.pyproj|C:\\Users\\Youss\\source\\repos\\test_encryption\\test_encryption.py||{8B382828-6202-11D1-8870-0000F87579D2}",
+      "RelativeMoniker": "D:0:0:{D4CD8AB8-E0C7-4518-ADE8-1E91C8921253}|test_encryption.pyproj|solutionrelative:test_encryption.py||{8B382828-6202-11D1-8870-0000F87579D2}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "test_encryption.py",
+              "DocumentMoniker": "C:\\Users\\Youss\\source\\repos\\test_encryption\\test_encryption.py",
+              "RelativeDocumentMoniker": "test_encryption.py",
+              "ToolTip": "C:\\Users\\Youss\\source\\repos\\test_encryption\\test_encryption.py*",
+              "RelativeToolTip": "test_encryption.py*",
+              "ViewState": "AgIAAIkAAAAAAAAAAAD4v5EAAAAkAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2026-05-08T12:39:14.68Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

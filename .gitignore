@@ -1,0 +1,20 @@
+# Vivado generated
+*.runs/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.gen/
+.Xil/
+*.jou
+*.log
+*.str
+*.backup.*
+webtalk*
+
+# Python
+__pycache__/
+*.pyc
+
+# Office lock files
+~$*
