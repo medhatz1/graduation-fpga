@@ -33,7 +33,13 @@ openwifi محتاج كارت AD9361 FMCOMMS2 ومش متاح. USRP B200 بيدي
   - مرتبط بيها: الـTX baseband gain في tx_intf reg13 = 250 (نفس قيمة الـdriver)، ومتظبطتش على الـUSRP
 - **802.11n `[اتقرر 2026-12-07]`:** هنبعت 802.11n (HT، MCS7، tx_intf reg17 bit15 = 1) زي سكريبت الـPYNQ
   - **الريسيفر هو openofdm_rx بتاع openwifi على الـFPGA، مش GNU Radio.** GNU Radio + USRP بينقلوا IQ بس (TX: side_ch → USRP Sink، RX: USRP Source → FPGA)، فمش محتاجين gr-ieee802-11 ولا أي decoder في GNU Radio
-  - الناقص: مسار الـRX input من GNU Radio للـFPGA (عينات من الـDMA تدخل rx_intf بـ20 Msps)، ومحتاج بلوك HDL جديد
+  - مسار الـRX input `[اتعمل 2026-12-07]`: بلوك جديد `rx_iq_dma_in` (openwifi-hw `ip/rx_iq_dma_in/src/rx_iq_dma_in.v`): axi_dma_1 MM2S ← FIFO (1024×64، 2 RAMB36) ← rx_intf `adc_data`/`adc_valid` على FCLK_CLK1 (40 MHz)، كل sample بيتمسك دورتين لأن adc_intf بياخد واحدة من كل اتنين (20 Msps). لما الـFIFO يفضى بيطلع أصفار (سكوت)
+    - الـside_ch مينفعش يتستخدم بداله: الـinput بتاعه (`side_ch_s_axis`) متعلّق عليه comment في openwifi الأصلي (`side_ch.v:438-460`)، ومعندوش خرج لـrx_intf
+    - محاكاة (`tb_stage5_txsidech.v +RXIN`): عينات باكت 1052 بايت دخلت من البلوك، loopback مقفول → الريسيفر فك الباكت، FCS سليم، الـbytes متطابقة 100% مع تجربة الـloopback، الـRX DMA مختلف في كلمة الـTSF بس
+    - إعدادات RX mode: rx_intf reg3 = 0 (loopback مقفول)، reg11 = 0 (bb_gain من غير shift). مستوى الـsamples الجاية من الـUSRP لسه محتاج يتظبط
+    - الـbitstream اتبنى بالبلوك، والـtiming عدّى بعد ما غيّرنا الـimplementation strategy لـ`Performance_ExplorePostRoutePhysOpt` (الـdefault كان WNS = −0.096 ns في equalizer بتاع openofdm_rx)
+    - سكريبت البورده: `pynq_rx_iq.py` بياخد ملف int16 I,Q بـ20 Msps (زي `tx_iq.bin` أو ملف من GNU Radio)، وبيطلّع الباكتات وبيعيد بناء الملف
+  - الـlive streaming من الـUSRP: 20 Msps int16 = 80 MB/s، قريب من حد الـGigabit Ethernet، والـthroughput الحقيقي للـZC702 غير معروف (هنقيسه بـiperf3). الاقتراح: GNU Radio يبعت الـbursts بس (البلوك بيملا الفراغات أصفار). الـUSRP طلع N210 (Gigabit Ethernet، حسب Ettus بيوصل لـ25 Msps sc16 / 50 Msps sc8). القياس طلع 6.25 Msps sc8 من غير underflow (12.5 MB/s)، فالحد غالبًا من الـhost أو إعدادات الشبكة مش من الـN210. الخطوة الجاية: `ethtool` (لازم 1000Mb/s)، نكبّر wmem/rmem، ونشغّل `benchmark_rate` على 20 Msps. لسه مش معروف القياس اتعمل على أنهي host
   - الـbuffer الحالي (4096) بيشيل باكت MCS7 لحد ~1450 بايت. باكت 1052 بايت = 3097 sample، اتجربت في المحاكاة وعدّت
 - **الـdriver (بعد اختبار البورده من غيره):** هنجيبه من `open-sdr/openwifi`، ومحتاج نوصّل الـinterrupts (rx_pkt_intr، tx_itrpt، والـDMA) في Vivado، ونكتب device tree، ونشغّل مسار الـfake-RF عشان مفيش AD9361. التفاصيل في `docs/openwifi_driver_analysis.md`
 - **مصير الباكت لما الـFCS يبقى غلط:** الـreceiver بيطلّع الباكت كلها مع `fcs_ok=0`، وبعد كده rx_intf/الـDMA/الـdriver بيعملوا إيه، ده متختبرش
