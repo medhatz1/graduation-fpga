@@ -2,6 +2,8 @@
 
 Read-only analysis, 2026-12-05. It builds on `docs/tx_sidech_bringup.md` (TX path, side_ch registers, sample format) and `docs/fpga_board_readiness.md` (stage4 blockers). Read those first. Nothing in HDL, `.bd`, `.tcl` or the SD card was changed.
 
+> **Correction (2026-12-07):** the receiver in our system is openwifi's FPGA receiver (openofdm_rx), not gr-ieee802-11. GNU Radio + USRP only carry IQ samples. The rows below that assume gr-ieee802-11 decodes our frames (legacy-only, its FCS check, step 3 of the plan) no longer apply. The standard is 802.11n MCS7.
+
 What Medhat confirmed: the friends' system is **gr-ieee802-11** (WiFi), and the radio is a **USRP B200/B210**. Their `.grc` file was **not** read, so every value that comes from their flowgraph is **UNVERIFIED** until the file is in the repo.
 
 Repo paths are relative to `openwifi-hw` unless they start with `docs/`.
