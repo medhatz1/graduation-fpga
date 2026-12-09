@@ -15,7 +15,7 @@ Our hardware: `openwifi-hw` branch `medhat-work`, stage 5 (`ip/system_test/stage
 |---|---|---|
 | openwifi driver (`sdr.c` + one module per FPGA block) | separate repo `open-sdr/openwifi`, folder `driver/` | No, it exists. It needs changes for no-AD9361 (section 5) |
 | mac80211 (Linux Wi-Fi stack) | inside the Linux kernel already on the board | No. Nothing to copy out of it |
-| `pynq_tx_image.py`, `decode_rx_dma.py` | `openwifi-hw/ip/system_test/stage5` | Ours. Test tools that drive the FPGA directly, in place of the driver |
+| `pynq_tx.py`, `pynq_rx.py`, `pynq_common.py`, `decode_rx_dma.py` | `openwifi-hw/ip/system_test/stage5` | Ours. Test tools that drive the FPGA directly, in place of the driver |
 
 ## 2. RX path: from the FPGA to mac80211 (`sdr.c`)
 
@@ -114,7 +114,7 @@ ieee80211_rx_list      -> ieee80211_rx_monitor(...)       <- FCS decision here
    2. Check probe in dmesg.
    3. Bring up a monitor interface.
    4. Look for frames through the internal loopback (rx_intf reg3 = 0x100), including frames marked bad FCS.
-5. **Not covered by the driver:** sending IQ to GNU Radio/USRP. That is still the side channel (`side_ch_ctl` + `iq_capture.py` in `open-sdr/openwifi/user_space/side_ch_ctl_src`, or our `pynq_tx_image.py`).
+5. **Not covered by the driver:** sending IQ to GNU Radio/USRP. That is still the side channel (`side_ch_ctl` + `iq_capture.py` in `open-sdr/openwifi/user_space/side_ch_ctl_src`, or our `pynq_tx.py`).
 
 ## Open questions
 
