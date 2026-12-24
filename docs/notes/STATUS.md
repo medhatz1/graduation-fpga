@@ -1,6 +1,6 @@
 # مشروع التخرج – الحالة
 
-آخر تحديث: 2026-11-23 · الحالة: In Progress · الأولوية: P0
+آخر تحديث: 2026-12-24 · الحالة: In Progress · الأولوية: P0
 
 ## فين الكود `[مؤكد 2026-11-23]`
 
@@ -45,6 +45,18 @@ openwifi محتاج كارت AD9361 FMCOMMS2 ومش متاح. USRP B200 بيدي
   - الـbuffer الحالي (4096) بيشيل باكت MCS7 لحد ~1450 بايت. باكت 1052 بايت = 3097 sample، اتجربت في المحاكاة وعدّت
 - **الـdriver (بعد اختبار البورده من غيره):** هنجيبه من `open-sdr/openwifi`، ومحتاج نوصّل الـinterrupts (rx_pkt_intr، tx_itrpt، والـDMA) في Vivado، ونكتب device tree، ونشغّل مسار الـfake-RF عشان مفيش AD9361. التفاصيل في `docs/openwifi_driver_analysis.md`
 - **مصير الباكت لما الـFCS يبقى غلط:** الـreceiver بيطلّع الباكت كلها مع `fcs_ok=0`، وبعد كده rx_intf/الـDMA/الـdriver بيعملوا إيه، ده متختبرش
+
+## اللي اتعمل على البوردتين `[2026-12-13 → 2026-12-24]`
+
+- **TX على الهوا شغال `[2026-12-13]`:** FPGA TX → `ow_tx_headless.py` → USRP N210 على ZC702 (PYNQ + jammy chroot فيه GNU Radio 3.10 / UHD 4.1). بعد ما بقينا نبعت int16 مباشرة لـUHD (مفيش float على الـARM) والـpadding بقى 20+20: نظيف عند باكت كل **1.2 ms ≈ 9.3 Mb/s** (الـARM بيغذّي ≈3.3 Msps متوسط)، وبيبدأ U/L عند 1.0 ms. الحد من الـARM مش من الـN210. على 5 Msps بيطلع L حتى مع `--lead 1.0`، السبب لسه غير معروف
+- **RX على البورده:** GNU Radio `usrp_source` بيعمل overflow و`link dead` على 10 و20 Msps، لكن `rx_samples_to_file` بتاع UHD (C++) نظيف على 10 Msps (`benchmark_rate`: 20 Msps بيضيّع 47% من العينات حتى sc8، 10 Msps صفر ضياع). استقبال 20 Msps مستحيل على البورده (الضياع في الـEthernet driver). **القرار: الـUSRP الاتنين على 10 Msps**؛ عينات الـFPGA زي ما هي (20 MHz format) بس بتتلعب بنص السرعة، و`pynq_rx.py --fc` = 2 × الـcarrier بالـMHz (حسبة، متأكدتش على البورده). `/dev/shm` جوه jammy = RAM (437 MB)
+- **`pynq_rx.py`:** `--fc` + reset للـDMA قبل كل segment (S2MM اللي فيه descriptors فاضية مبيقفش → "does not halt"). أول فك على الهوا: 0 frames؛ اتحل بعد كده جوه نظام الـARQ
+- **نظام ARQ على بوردتين `[2026-12-24، كتبه الزميل]`:** `arq.py` / `arq_fast.py` / `radio.py` / `rx_trigger.py` في `/opt/jammy/root/tests`. الـRX فك **54/54 باكت على MCS6** وحفظ الصورة (`received.png`)، لكن الرد (reply) مبيوصلش للـTX:
+  - الـRX بياخد ≈31 s (تسجيل 27 s + فك 2–4 s + turnaround 1 s) والـTX مستني `--reply-timeout 30` → الرد بيقع على الـdeadline كل مرة
+  - الـbursts قصيرة (0.13 s داتا، 0.12 s رد) ومسار استقبال GNU Radio فيه فجوات (D كل 1–2 s) → الجولات 3–5 ما اتكشفتش خالص. الـ`Gate` في `rx_trigger.py` سليم (بيقف ≤0.6 s بعد الـburst)؛ الـ27 s من GNU Radio نفسه
+  - **الحل (اتختبر على الـPC بس، لسه على البورده):** `radio.py` بيستقبل بـUHD مباشرة (`import uhd`، `recv()` في buffer 262k int16، 38 نداء/ثانية) بدل GNU Radio؛ `arq_fast.py`: `MIN_PACKETS = 1000` (≈1.2 s)، `--reply-timeout 45`، `--freq 2437e6` (2400e6 كان نصه برا الـband وعمل false trigger)، والـRX بيكرر الرد كل reply-timeout لو مسمعش حاجة. لما البورده تأكد مفيش D: `MIN_PACKETS` ترجع 100 و`--reply-timeout 15` (round trip ≈ 5 s). محتاج `python3-uhd` جوه jammy (مش متأكدين إنه موجود)
+- **دمج التشفير `[اتقرر 2026-12-24]`:** خيار C: **bitstream اتنين بيتبدلوا من Python** (crypto.bit للتشفير قبل الإرسال وبعد الاستقبال، `sys_stage5.bit` للواي فاي)، من غير شغل Vivado. سكريبت `crypto_file.py` بيتجهّز في session منفصلة. محتاجين من أحمد: `.bit`/`.hwh` مبنيين لـZC702 (clg484 مش PYNQ-Z2 clg400)، الـregister map، الـdriver بتاعه، وهل الـcore بيفك ولا بيشفّر بس
+- **ملاحظة ريبو:** فولدر `openwifi-hw` المحلي لقيناه فاضي (من حوالي 2026-12-17)؛ اتعمل clone تاني من GitHub يوم 2026-12-24 واتضافت سكريبتات البورده. لسه مش في الريبو: `arq.py` و`pynq_tx.py` بتاع البورده (اللي فيه `--mcs`)
 
 ## غير معروف
 
