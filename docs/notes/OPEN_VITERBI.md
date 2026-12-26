@@ -58,7 +58,7 @@ The 23 bytes are: 3 L-SIG bytes, 6 HT-SIG bytes, 10 payload bytes `00..09`, 4 FC
 **3. 100-byte MCS7 capture** (`iq_11n_mcs7_gi0_100B_openwifi_Fc.txt`, the project's own test packet): `fcs_ok = 1`,
 109 bytes identical to the AMD core; details in the "100-byte packet" section at the end.
 
-## What changed in the repo (uncommitted, submodule `ip/openofdm_rx`)
+## What changed in the repo (submodule `ip/openofdm_rx`, branch `openofdm-rx-medhat-work`)
 
 - `verilog/open_viterbi/tb/tb_dec_viterbi.v`, `tb/run_tb.sh`: new standalone testbench and runner.
 - `verilog/dot11_tb.v`: an `ifdef OPEN_VITERBI` probe that prints every cycle where the receiver offers a symbol
@@ -77,7 +77,35 @@ The 23 bytes are: 3 L-SIG bytes, 6 HT-SIG bytes, 10 payload bytes `00..09`, 4 FC
 
 The open core keeps its traceback memory in distributed RAM (`DISTRIBUTED_RAM := true` in `pkg_param.vhd`), hence
 0 BRAM and 512 LUTRAM. With the full ZC702 design at ~73 % LUT / ~79 % BRAM, +2.4 % LUT should fit and the 4 freed
-BRAMs help. This is the decoder alone; the full-design numbers were not re-run.
+BRAMs help. This is the decoder alone; the full-design numbers follow.
+
+## Full stage5 design, synthesis utilization (third pass, 2026-12-26)
+
+Both numbers below come from the same flow run twice on scratch copies of `ip/system_test/build/stage5/stage5.xpr`
+(ZC702, xc7z020clg484-1, Vivado 2025.1): the block design set to global synthesis (`synth_checkpoint_mode None`),
+one `synth_design -top sys_stage4_wrapper`, utilization reported right after synthesis. No placement, no bitstream;
+`sys_stage5.bit` was not touched. The open build re-packages `openofdm_rx` without `viterbi_v7_0.xci` and with the
+Creonic VHDL, and passes `-verilog_define OPEN_VITERBI` to `synth_design`.
+
+| whole design (synthesis) | LUT | LUT % of 53 200 | FF | BRAM tiles | BRAM % of 140 | DSP |
+|---|---|---|---|---|---|---|
+| AMD `viterbi_v7_0` | 40 764 | 76.6 % | 54 464 | 112.5 (92 RAMB36 + 41 RAMB18) | 80.4 % | 134 |
+| open `dec_viterbi` | 42 041 | 79.0 % | 54 158 | 108.5 (88 RAMB36 + 41 RAMB18) | 77.5 % | 134 |
+| **delta** | **+1 277** | **+2.4 %** | −306 | **−4** | −2.9 % | 0 |
+
+| `openofdm_rx_0` only | LUT | LUT as memory | FF | RAMB36 / RAMB18 | DSP |
+|---|---|---|---|---|---|
+| AMD | 20 433 | 43 | 30 441 | 10 / 10 | 109 |
+| open | 21 710 | 542 | 30 135 | 6 / 10 | 109 |
+
+The delta matches the decoder-alone numbers above (+1 271 LUT, −306 FF, −4 BRAM) to within a few LUTs, so the swap
+changes nothing else in the design. Synthesis LUT counts are higher than the placed count of the existing AMD
+bitstream (36 949, 69.5 %) because `opt_design` has not run yet; the placed count for the open build is unknown
+(not implemented). At 79 % LUT after synthesis it should still place; timing after the swap is unknown.
+
+Note for a real board build: `OPEN_VITERBI` was a global define here. The normal stage5 flow synthesizes
+`openofdm_rx` out-of-context, where a project-level define does not reach the IP; the define would have to live
+inside the packaged IP (e.g. in a header the sources include) or the AMD branch removed from `ofdm_decoder.v`.
 
 ## Soft-bit mapping fix (applied 2026-12-26, second pass)
 
