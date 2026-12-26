@@ -63,7 +63,9 @@ The 23 bytes are: 3 L-SIG bytes, 6 HT-SIG bytes, 10 payload bytes `00..09`, 4 FC
 - `verilog/open_viterbi/tb/tb_dec_viterbi.v`, `tb/run_tb.sh`: new standalone testbench and runner.
 - `verilog/dot11_tb.v`: an `ifdef OPEN_VITERBI` probe that prints every cycle where the receiver offers a symbol
   while the open core is not ready (none occur). Harmless, can be dropped.
-- No change to `ofdm_decoder.v`, the VHDL, the AMD path, the scripts or the stage5 bitstream.
+- Second pass (committed on `openofdm-rx-medhat-work`): `verilog/open_viterbi/dec_viterbi.vhd` soft-bit mapping fix,
+  `tb/noise_matrix.sh` + noise mode in the testbench, script path fix. No change to `ofdm_decoder.v`, the AMD path
+  or the stage5 bitstream.
 
 ## Resource delta (synthesis out-of-context, Vivado 2025.1, ZC702 part xc7z020clg484-1, decoder alone)
 
@@ -77,21 +79,45 @@ The open core keeps its traceback memory in distributed RAM (`DISTRIBUTED_RAM :=
 0 BRAM and 512 LUTRAM. With the full ZC702 design at ~73 % LUT / ~79 % BRAM, +2.4 % LUT should fit and the 4 freed
 BRAMs help. This is the decoder alone; the full-design numbers were not re-run.
 
-## Known limitation (not fixed, no measured effect)
+## Soft-bit mapping fix (applied 2026-12-26, second pass)
 
-`dec_viterbi.vhd` (gen_llr block) converts the 3-bit input as if it were sign-magnitude. With openwifi's offset-binary
-values this gives LLR `0, +2, +4, +6` for values `0..3` and `-2, -4, -6, -8` for `4..7`. The sign is right for every
-value, so hard decisions decode, but inside the "0" half the confidence is inverted: value `0` (strongest 0) counts
-almost nothing and value `3` (weakest 0) counts most. In a noisy channel this throws away part of the soft-decision
-gain. Both simulations here use clean captures, so the effect was not measured. A one-line candidate fix is to map the
-value to `6 − 2·v` (bits `{v[2], ~v[1], ~v[0], 0}`), which is symmetric after the `+1` the branch unit adds; it was not
-applied because nothing in the test showed it failing.
+`dec_viterbi.vhd` (gen_llr block) used to convert the 3-bit input as if it were sign-magnitude. With openwifi's
+offset-binary values this gave LLR `0, +2, +4, +6` for values `0..3` and `-2, -4, -6, -8` for `4..7`: the sign was
+right for every value (so clean captures decoded), but inside the "0" half the confidence was inverted, value `0`
+(strongest 0) counting almost nothing. The fix maps value *v* to `6 - 2v` (bits `{v[2], ~v[1], ~v[0], 0}`), which the
+branch unit's `+1` turns into the symmetric `+7 .. -7`; an erasure still gives 0.
+
+Proof with the standalone testbench, 4006 bits, Gaussian noise on the ±1 symbols quantised to 7 levels like
+`demodulate.v`, σ relative to the symbol amplitude (`tb/noise_matrix.sh`):
+
+| rate | σ = 0.5 | 0.7 | 0.9 | 1.1 | 1.3 |
+|---|---|---|---|---|---|
+| 1/2, old mapping | 20 | 781 | 1795 | 1953 | 1987 |
+| 1/2, **new mapping** | **0** | **2** | **333** | **1268** | **1814** |
+| 5/6, old mapping | 989 | 1799 | 1957 | 1955 | 2000 |
+| 5/6, **new mapping** | **69** | **1530** | **1904** | 1960 | **1980** |
+
+(bit errors out of 4006; at σ ≥ 1.1 rate 5/6 is at chance level for both, 1955 vs 1960 is noise.) The new mapping is
+never worse where either decodes at all, and recovers 1–2 orders of magnitude at the operating points that matter.
+Clean regression after the fix: rates 1/2, 3/4, 5/6, weak values, tready ignored — all 0 errors.
+`dot11_tb` after the fix: see "Second pass: receiver re-check" below.
+
+## Second pass: receiver re-check after the mapping fix
+
+`dot11_tb` rebuilt with the fixed `dec_viterbi.vhd`, same flow as above:
+
+| capture | `fcs_ok` | bytes vs AMD core | symbols offered while core not ready |
+|---|---|---|---|
+| `ht_mcs7_gi1_aggr0_len14` | 1 at IQ sample 1077 | 23 bytes, identical | 0 |
+| `iq_11n_mcs7_gi0_100B` | 1 at 1307 | 109 bytes, identical | 0 |
 
 ## Things to know before building
 
-- `use_open_viterbi.tcl`, `use_xilinx_viterbi.tcl`, `test_open_viterbi.tcl`, `run_rx_demo.tcl` hard-code
-  `C:/Users/20103/Desktop/openwifi-hw`. That junction no longer exists on this PC; the checkout is
-  `C:\Users\20103\Documents\GRADUATION\openwifi-hw`. The scripts need the junction recreated or the path changed.
+- `use_open_viterbi.tcl`, `test_open_viterbi.tcl`, `run_rx_demo.tcl` used to hard-code
+  `C:/Users/20103/Desktop/openwifi-hw`, a junction that no longer exists. Fixed (second pass): they now resolve from
+  the script's own location with `[file dirname [file normalize [info script]]]`. Verified by running
+  `test_open_viterbi.tcl` in batch: the project opens, the VHDL is enabled and `OPEN_VITERBI` is set; only
+  `launch_simulation` then fails with the environment's "Spawn failed" (see next point), as it does without the change.
 - Opening `openofdm_rx.xpr` in Vivado 2025.1 rewrites generated files under `ip_repo/{atan_lut,deinter_lut,rot_lut}`
   (timestamps, CRCs) and the xpr. They were reverted with `git checkout` after this work.
 - `launch_simulation` could not spawn its compile step from the automation shell used here; the sims were run with
