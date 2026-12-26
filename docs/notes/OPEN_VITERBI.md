@@ -103,9 +103,37 @@ changes nothing else in the design. Synthesis LUT counts are higher than the pla
 bitstream (36 949, 69.5 %) because `opt_design` has not run yet; the placed count for the open build is unknown
 (not implemented). At 79 % LUT after synthesis it should still place; timing after the swap is unknown.
 
-Note for a real board build: `OPEN_VITERBI` was a global define here. The normal stage5 flow synthesizes
-`openofdm_rx` out-of-context, where a project-level define does not reach the IP; the define would have to live
-inside the packaged IP (e.g. in a header the sources include) or the AMD branch removed from `ofdm_decoder.v`.
+Note: `OPEN_VITERBI` was a global define in this pass; the fourth pass below moves it into the sources.
+
+## Fourth pass: the IP is self-contained (2026-12-26, on Medhat's request)
+
+Before this pass `OPEN_VITERBI` had to come from outside (a project define), which the normal hierarchical stage5
+flow never passes into the out-of-context `openofdm_rx` run. Two source changes fix that:
+
+- submodule `verilog/common_params.v` (included by every module, `ofdm_decoder.v` and `dot11_tb.v` among them):
+  defines `OPEN_VITERBI` unless `USE_XILINX_VITERBI` is defined. `use_xilinx_viterbi.tcl` / `use_open_viterbi.tcl`
+  now set or clear `USE_XILINX_VITERBI`, so the AMD path is still one script away in the sim project.
+- openwifi-hw `ip/system_test/common_pkg.tcl`: `rx_files` drops `ip_repo/viterbi/viterbi_v7_0.xci` and adds
+  `verilog/open_viterbi/*.vhd`; `package_rtl` puts the six `pkg_*.vhd` in library `dec_viterbi`.
+
+Proof, all with no define outside the sources:
+
+| check | result |
+|---|---|
+| `dot11_tb`, exported xsim flow, open path, no `-d` at compile or elaboration | `dec_viterbi` elaborated, `fcs_ok` 1 at 1077, bytes identical, 0 lost beats |
+| same, `-d USE_XILINX_VITERBI` | `viterbi_v7_0` elaborated, `fcs_ok` 1 at 1072, bytes identical |
+| `package_rtl openofdm_rx openofdm_rx [rx_files]` on a scratch repo | 9 VHDL + 6 packages shipped, no `viterbi_v7_0.xci` |
+| stage5 copy, normal `launch_runs synth_1` (hierarchical, OOC) | `dec_viterbi` synthesized inside `openofdm_rx` OOC run; `openofdm_rx` 21 758 LUT / 11 BRAM / 109 DSP; whole design 42 885 LUT (80.6 %), 55 271 FF, 108.5 BRAM (77.5 %), 134 DSP |
+
+The hierarchical count is ~800 LUT above the global-synthesis count of the previous section because out-of-context
+synthesis cannot optimize across IP boundaries; the AMD design in the same hierarchical flow was not re-synthesized,
+so that pairwise number is unknown. Still synthesis only: no placement, no timing, no bitstream.
+
+Not done on purpose: the tracked `ip/ip_repo_local/openofdm_rx` (the packaged IP the stage scripts and the current
+`sys_stage5.bit` build consume) was not regenerated. Regenerating it switches every future stage5 build to the
+open decoder; run `package_rtl openofdm_rx openofdm_rx [rx_files]` (as `build_stage1.tcl` does) when that is
+wanted. The sim project `openofdm_rx.xpr` was not touched either: run `use_open_viterbi.tcl` once to add the
+VHDL there, or `use_xilinx_viterbi.tcl` to stay on AMD, otherwise elaboration fails with `dec_viterbi` missing.
 
 ## Soft-bit mapping fix (applied 2026-12-26, second pass)
 
