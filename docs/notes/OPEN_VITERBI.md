@@ -129,10 +129,18 @@ The hierarchical count is ~800 LUT above the global-synthesis count of the previ
 synthesis cannot optimize across IP boundaries; the AMD design in the same hierarchical flow was not re-synthesized,
 so that pairwise number is unknown. Still synthesis only: no placement, no timing, no bitstream.
 
-Not done on purpose: the tracked `ip/ip_repo_local/openofdm_rx` (the packaged IP the stage scripts and the current
-`sys_stage5.bit` build consume) was not regenerated. Regenerating it switches every future stage5 build to the
-open decoder; run `package_rtl openofdm_rx openofdm_rx [rx_files]` (as `build_stage1.tcl` does) when that is
-wanted. The sim project `openofdm_rx.xpr` was not touched either: run `use_open_viterbi.tcl` once to add the
+Done afterwards on Medhat's request: the tracked `ip/ip_repo_local/openofdm_rx` (the packaged IP the stage scripts
+consume) was regenerated with `package_rtl openofdm_rx openofdm_rx [rx_files]`: 9 VHDL entities + 6 packages in,
+`viterbi_v7_0.xci` out of `component.xml` and deleted from `src/`; the packaged `ofdm_decoder.v` and
+`common_params.v` now match the submodule branch. Every future stage build therefore uses the open decoder. The
+existing `sys_stage5.bit` is unchanged.
+
+Side finding from that diff: the packaged `ofdm_decoder.v` that was in `ip_repo_local` until now still had the
+**swapped** byte wiring (`{conv_in0, conv_in1}` with the erase bits swapped), i.e. the version this report's
+first section identifies as the likely cause of the October failure. So any stage build made from the old
+`ip_repo_local` with `OPEN_VITERBI` would have used the swapped wiring. Whether the October bitstream was such a
+build is still not measured.
+The sim project `openofdm_rx.xpr` was not touched either: run `use_open_viterbi.tcl` once to add the
 VHDL there, or `use_xilinx_viterbi.tcl` to stay on AMD, otherwise elaboration fails with `dec_viterbi` missing.
 
 ## Soft-bit mapping fix (applied 2026-12-26, second pass)
